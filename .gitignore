@@ -1,0 +1,18 @@
+# Node / React
+node_modules/
+frontend/build/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# NOTE: backend/*/.env files are intentionally committed (assignment deliverable,
+# no secrets inside). Remove them from git for any real deployment.
