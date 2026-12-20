@@ -4,18 +4,45 @@ from bson.objectid import ObjectId
 from datetime import datetime
 from dotenv import load_dotenv
 import os
+import logging
 from flask_cors import CORS
 
 # Load environment variables from the .env file
 load_dotenv()
 
+logging.basicConfig(
+    level=os.getenv('LOG_LEVEL', 'INFO'),
+    format='%(asctime)s [%(levelname)s] [backend-dev] %(message)s',
+)
+log = logging.getLogger(__name__)
+# Keep MongoDB driver chatter (heartbeats, command events) out of the app logs
+logging.getLogger('pymongo').setLevel(logging.WARNING)
+
 app = Flask(__name__)
-CORS(app)  
+CORS(app)
 # Use MONGO_URI from the .env file
 app.config['MONGO_URI'] = os.getenv('MONGO_URI')
 
 # Initialize MongoDB client
 mongo = PyMongo(app)
+log.info("Starting %s backend, MongoDB database: %s", os.getenv('APP_ENV', 'development'), mongo.db.name)
+
+
+@app.route('/health')
+def health():
+    """Liveness/readiness probe used by Docker healthchecks."""
+    try:
+        mongo.cx.admin.command('ping')
+        return jsonify({"status": "ok", "environment": "Development", "database": mongo.db.name})
+    except Exception as exc:
+        log.error("Health check failed: %s", exc)
+        return jsonify({"status": "error", "environment": "Development", "error": str(exc)}), 503
+
+
+@app.errorhandler(Exception)
+def handle_error(exc):
+    log.exception("Unhandled error on %s %s", request.method, request.path)
+    return jsonify({"error": str(exc), "environment": "Development"}), 500
 
 @app.route('/')
 def index(): 
@@ -63,4 +90,8 @@ def get_tickets():
     return jsonify({"tasks": todos, "environment": "Development"})
 
 if __name__ == '__main__':
-    app.run(host="0.0.0.0", port=3001 , debug=True)
+    app.run(
+        host="0.0.0.0",
+        port=int(os.getenv('PORT', 3001)),
+        debug=os.getenv('FLASK_DEBUG', '1') == '1',
+    )
