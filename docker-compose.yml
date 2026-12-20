@@ -1,0 +1,90 @@
+# Multi-environment ticket management application
+#
+#   frontend      React (nginx)  host :3000  -> container :3000
+#   backend-dev   Flask (dev)    host :3001  -> container :3001
+#   backend-prod  Flask (gunicorn) host :3002 -> container :3002
+#   mongodb       MongoDB 7      internal only (not published to the host)
+#
+# All services share the "multienv-net" bridge network and reach each other
+# by service name (e.g. http://backend-dev:3001, mongodb://mongodb:27017).
+
+name: multienv
+
+services:
+  mongodb:
+    image: mongo:7.0
+    container_name: multienv-mongodb
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - multienv-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  backend-dev:
+    build:
+      context: ./backend/dev
+      dockerfile: Dockerfile
+    image: multienv/backend-dev:latest
+    container_name: multienv-backend-dev
+    restart: unless-stopped
+    env_file:
+      - ./backend/dev/.env
+    ports:
+      - "3001:3001"
+    volumes:
+      # Live code reload in development (Flask debug reloader)
+      - ./backend/dev:/app
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - multienv-net
+
+  backend-prod:
+    build:
+      context: ./backend/prod
+      dockerfile: Dockerfile
+    image: multienv/backend-prod:latest
+    container_name: multienv-backend-prod
+    restart: unless-stopped
+    env_file:
+      - ./backend/prod/.env
+    ports:
+      - "3002:3002"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    networks:
+      - multienv-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: multienv/frontend:latest
+    container_name: multienv-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    depends_on:
+      backend-dev:
+        condition: service_healthy
+      backend-prod:
+        condition: service_healthy
+    networks:
+      - multienv-net
+
+networks:
+  multienv-net:
+    name: multienv-net
+    driver: bridge
+
+volumes:
+  mongo-data:
+    name: multienv-mongo-data
