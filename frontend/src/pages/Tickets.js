@@ -4,17 +4,26 @@ import "./Tickets.css";
 
 const Tickets = ({ env }) => {
   const [tasks, setTasks] = useState([]);
-  const apiUrl = env === "dev" ? "http://localhost:3001/api/tickets" : "http://localhost:3002/api/tickets";
+  const [error, setError] = useState(null);
+  // Relative URL: the frontend's nginx proxies /api/dev/* -> backend-dev:3001
+  // and /api/prod/* -> backend-prod:3002 over the Docker network, so this works
+  // from any host/IP (localhost or an EC2 public IP) without CORS issues.
+  const apiUrl = `/api/${env}/tickets`;
   useEffect(() => {
+    setError(null);
     axios
       .get(apiUrl)
       .then((response) => setTasks(response.data.tasks))
-      .catch((error) => console.error("Error fetching data:", error));
-  }, [env]);
+      .catch((err) => {
+        console.error("Error fetching data:", err);
+        setError(`Could not reach the ${env} backend (${err.message})`);
+      });
+  }, [apiUrl, env]);
 
   return (
     <div className="tickets-container">
       <h1>{env.toUpperCase()} Tickets</h1>
+      {error && <p className="error-message">{error}</p>}
       <div className="task-container">
         <div className="column completed">
           <h2>Completed Tickets</h2>

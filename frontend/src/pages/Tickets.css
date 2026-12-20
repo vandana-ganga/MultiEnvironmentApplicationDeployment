@@ -33,3 +33,9 @@
     color: gray;
   }
   
+.error-message {
+  color: #b00020;
+  background: #fdecea;
+  padding: 10px;
+  border-radius: 6px;
+}
